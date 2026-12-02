@@ -43,7 +43,7 @@ pub(crate) fn player_loop(
     // The output stream stays on this thread for as long as the loop runs;
     // `Player::new` waits to hear whether it could be opened at all.
     let opened = open_output_stream()
-        .and_then(|stream| Ok((PlaybackEngine::new(stream.mixer().clone(), token, shared, results)?, stream)));
+        .and_then(|stream| Ok((PlaybackEngine::new(stream.mixer().clone(), stream.config().sample_rate(), token, shared, results)?, stream)));
     let (mut engine, _stream) = match opened {
         Ok(opened) => opened,
         Err(e) => {
