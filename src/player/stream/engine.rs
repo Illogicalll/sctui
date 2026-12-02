@@ -1,5 +1,6 @@
 use anyhow::Context;
 use rodio::mixer::Mixer;
+use rodio::source::UniformSourceIterator;
 use rodio::{Decoder, OutputStream, OutputStreamBuilder, Sink, Source};
 use std::collections::VecDeque;
 use std::sync::mpsc::{Sender, SyncSender};
@@ -137,6 +138,8 @@ struct LoadJob {
 
 pub(crate) struct PlaybackEngine {
     mixer: Mixer,
+    /// The output device's sample rate, which every track is resampled to.
+    output_rate: u32,
     client: reqwest::blocking::Client,
     token: Arc<Mutex<Token>>,
     shared: Shared,
@@ -260,6 +263,7 @@ const MAX_CONSECUTIVE_FAILURES: u32 = 3;
 impl PlaybackEngine {
     pub(crate) fn new(
         mixer: Mixer,
+        output_rate: u32,
         token: Arc<Mutex<Token>>,
         shared: Shared,
         results: Sender<PlayerCommand>,
@@ -272,6 +276,7 @@ impl PlaybackEngine {
 
         Ok(Self {
             mixer,
+            output_rate,
             client,
             token,
             shared,
@@ -596,6 +601,11 @@ impl PlaybackEngine {
         );
         let pcm = PcmSource::new(pcm_rx, channels, sample_rate);
         let feed = pcm.feed();
+        // Resampled to the device rate here, by one converter that lives as
+        // long as the track. Left to the mixer, it is redone in 512-sample
+        // spans (the Sink's queue can't tell how long this source is), and the
+        // restart at every span boundary clicks: static under bass notes.
+        let pcm = UniformSourceIterator::new(pcm, channels, self.output_rate);
         // EQ inside the tap, so the visualiser draws what is actually heard.
         new_sink.append(TapSource::new(
             EqSource::new(pcm),
@@ -865,7 +875,11 @@ mod tests {
     /// Half a second of stereo 16-bit PCM in a WAV: something the decoder can
     /// probe and play without the network or an AAC fixture.
     fn wav() -> Vec<u8> {
-        let frames = 22_050u32;
+        wav_with(22_050, |_| (8_000, -8_000))
+    }
+
+    /// A 44.1 kHz stereo WAV of `frames` frames, each one `(left, right)`.
+    fn wav_with(frames: u32, frame: impl Fn(u32) -> (i16, i16)) -> Vec<u8> {
         let data_len = frames * 4;
         let mut out = Vec::new();
         out.extend_from_slice(b"RIFF");
@@ -880,9 +894,10 @@ mod tests {
         out.extend_from_slice(&16u16.to_le_bytes());
         out.extend_from_slice(b"data");
         out.extend_from_slice(&data_len.to_le_bytes());
-        for _ in 0..frames {
-            out.extend_from_slice(&8_000i16.to_le_bytes());
-            out.extend_from_slice(&(-8_000i16).to_le_bytes());
+        for i in 0..frames {
+            let (left, right) = frame(i);
+            out.extend_from_slice(&left.to_le_bytes());
+            out.extend_from_slice(&right.to_le_bytes());
         }
         out
     }
@@ -917,10 +932,15 @@ mod tests {
     /// mixer's output is handed back so a test can pull samples through it,
     /// which is all an output device does.
     fn engine() -> (PlaybackEngine, MixerSource, Receiver<PlayerCommand>) {
-        let (mixer, output) = rodio::mixer::mixer(2, 44_100);
+        engine_at(44_100)
+    }
+
+    /// Same, for an output device running at `rate`.
+    fn engine_at(rate: u32) -> (PlaybackEngine, MixerSource, Receiver<PlayerCommand>) {
+        let (mixer, output) = rodio::mixer::mixer(2, rate);
         let (tx, rx) = std::sync::mpsc::channel();
         let token = Token { access_token: String::new(), refresh_token: String::new(), obtained_at: 0 };
-        let engine = PlaybackEngine::new(mixer, Arc::new(Mutex::new(token)), Shared::new(), tx).unwrap();
+        let engine = PlaybackEngine::new(mixer, rate, Arc::new(Mutex::new(token)), Shared::new(), tx).unwrap();
         (engine, output, rx)
     }
 
@@ -1203,6 +1223,52 @@ mod tests {
         }
         assert!(feed.ended(), "decoder finished and buffer drained");
         assert!(engine.shared.position.lock().unwrap().now() < Duration::from_secs(60));
+    }
+
+    /// SoundCloud serves 44.1 kHz; devices run at whatever rate they like. rodio's Sink
+    /// hands the mixer 512-sample spans when a source cannot say how long it
+    /// is, and the mixer restarts its resampler at each one. Every restart
+    /// nudges the waveform, a click train at ~170 Hz that a smooth bass note
+    /// cannot hide: heard as static fizzing under it.
+    #[test]
+    fn a_track_resampled_for_the_device_plays_without_clicks() {
+        // Bluetooth headset mode, the common desktop rates, and studio interfaces.
+        for rate in [16_000, 32_000, 48_000, 88_200, 96_000, 192_000] {
+            assert_no_clicks_at(rate);
+        }
+    }
+
+    fn assert_no_clicks_at(rate: u32) {
+        let (mut engine, mut output, _rx) = engine_at(rate);
+        let seq = engine.begin(track("bass"), 0, TrackChange::UserSkip);
+        // One second of a loud 50 Hz sine.
+        let bass = wav_with(44_100, |i| {
+            let s = (26_000.0 * (std::f32::consts::TAU * 50.0 * i as f32 / 44_100.0).sin()) as i16;
+            (s, s)
+        });
+        engine.settle(seq, Ok(loaded("bass", 0, bass)));
+        let feed = engine.shared.position.lock().unwrap().feed.clone();
+        // The whole track fits in the decode look-ahead: let it fill, so the
+        // only gaps in what comes out are ones the output path makes.
+        std::thread::sleep(Duration::from_millis(300));
+
+        let mut left = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !feed.ended() && Instant::now() < deadline {
+            for _ in 0..rate / 10 {
+                left.push(output.next().unwrap_or(0.0));
+                output.next();
+            }
+        }
+        let start = left.iter().position(|s| *s != 0.0).expect("the track played");
+        let end = left.iter().rposition(|s| *s != 0.0).unwrap();
+        // Skip 20 ms at each edge: the note starts and stops abruptly there.
+        let edge = rate as usize / 50;
+        let steady = &left[start + edge..end - edge];
+        // Second difference: ~0.0005 on a smoothly resampled 50 Hz sine,
+        // several times that where the resampler restarts.
+        let worst = steady.windows(3).map(|w| (w[0] - 2.0 * w[1] + w[2]).abs()).fold(0.0, f32::max);
+        assert!(worst < 1e-3, "clicks in audio resampled to {rate} Hz: second difference {worst}");
     }
 
     #[test]
