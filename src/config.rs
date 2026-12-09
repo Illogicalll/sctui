@@ -82,21 +82,89 @@ impl Layout {
         }
         Self::ALL.into_iter().find(|l| l.label() == label)
     }
+}
 
-    fn step(self, by: usize) -> Layout {
-        let at = Self::ALL.iter().position(|l| *l == self).unwrap_or(0);
-        Self::ALL[(at + by) % Self::ALL.len()]
-    }
+/// Colours the visualiser draws with: each mode's own palette, the theme's gradient,
+/// colours taken from the playing track's artwork, or one named palette for every mode.
+#[derive(Deserialize, Serialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum VisPalette {
+    #[default]
+    Auto,
+    Theme,
+    Cover,
+    Ember,
+    Aurora,
+    Vapor,
+    Ocean,
+    Dusk,
+    Phosphor,
+    Mono,
+}
 
-    /// The layout after this one, wrapping.
-    pub fn next(self) -> Layout {
-        self.step(1)
-    }
+impl VisPalette {
+    pub const ALL: [VisPalette; 10] = [
+        VisPalette::Auto,
+        VisPalette::Theme,
+        VisPalette::Cover,
+        VisPalette::Ember,
+        VisPalette::Aurora,
+        VisPalette::Vapor,
+        VisPalette::Ocean,
+        VisPalette::Dusk,
+        VisPalette::Phosphor,
+        VisPalette::Mono,
+    ];
 
-    /// The layout before this one, wrapping.
-    pub fn prev(self) -> Layout {
-        self.step(Self::ALL.len() - 1)
+    /// The name in the config file, on the settings page and in the `p` toast.
+    pub fn label(self) -> &'static str {
+        match self {
+            VisPalette::Auto => "auto",
+            VisPalette::Theme => "theme",
+            VisPalette::Cover => "cover",
+            VisPalette::Ember => "ember",
+            VisPalette::Aurora => "aurora",
+            VisPalette::Vapor => "vapor",
+            VisPalette::Ocean => "ocean",
+            VisPalette::Dusk => "dusk",
+            VisPalette::Phosphor => "phosphor",
+            VisPalette::Mono => "mono",
+        }
     }
+}
+
+/// How one visualiser mode gives way to the next.
+#[derive(Deserialize, Serialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum Transition {
+    #[default]
+    Wipe,
+    Cut,
+}
+
+impl Transition {
+    pub const ALL: [Transition; 2] = [Transition::Wipe, Transition::Cut];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Transition::Wipe => "wipe",
+            Transition::Cut => "cut",
+        }
+    }
+}
+
+/// `cur` moved `by` places through `all`, wrapping either way.
+pub fn stepped<T: Copy + PartialEq>(all: &[T], cur: T, by: i8) -> T {
+    let at = all.iter().position(|v| *v == cur).unwrap_or(0) as isize;
+    all[(at + by as isize).rem_euclid(all.len() as isize) as usize]
+}
+
+/// A value the enum does not know falls back to its default rather than failing the
+/// whole `[settings]` table.
+fn lenient<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned + Default>(
+    deserializer: D,
+) -> Result<T, D::Error> {
+    Ok(T::deserialize(toml::Value::deserialize(deserializer)?).unwrap_or_default())
 }
 
 /// An unknown layout name falls back to the default instead of failing the whole
@@ -121,6 +189,10 @@ pub struct Settings {
     pub hint_line: bool,
     /// The setup wizard was finished or skipped. Not on the settings page.
     pub onboarded: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub visualizer_palette: VisPalette,
+    #[serde(deserialize_with = "lenient")]
+    pub visualizer_transition: Transition,
 }
 
 impl Default for Settings {
@@ -134,6 +206,8 @@ impl Default for Settings {
             crossfade_user_skips: true,
             hint_line: true,
             onboarded: false,
+            visualizer_palette: VisPalette::Auto,
+            visualizer_transition: Transition::Wipe,
         }
     }
 }
@@ -164,14 +238,18 @@ pub enum SettingRow {
     CrossfadeToggle(&'static str, fn(&mut Settings) -> &mut bool),
     /// A number of seconds in half-second steps, adjusted with left/right.
     Secs(&'static str, fn(&mut Settings) -> &mut f32),
-    /// One of the layouts: left/right cycle through them, Enter or Space goes forward.
-    Choice(&'static str, fn(&mut Settings) -> &mut Layout),
+    /// One of a fixed set of values: left/right cycle through them, Enter or Space goes
+    /// forward. The function moves the value that many places and names it (0 just names it).
+    Choice(&'static str, fn(&mut Settings, i8) -> &'static str),
 }
 
 impl Settings {
     /// The settings page, in display order.
-    pub const ROWS: [SettingRow; 7] = [
-        SettingRow::Choice("Layout", |s| &mut s.layout),
+    pub const ROWS: [SettingRow; 9] = [
+        SettingRow::Choice("Layout", |s, by| {
+            s.layout = stepped(&Layout::ALL, s.layout, by);
+            s.layout.label()
+        }),
         SettingRow::Toggle("Hint line", |s| &mut s.hint_line),
         SettingRow::Toggle("Hide unplayable tracks", |s| &mut s.hide_unplayable),
         SettingRow::Toggle("Hide feed tab", |s| &mut s.hide_feed_tab),
@@ -179,6 +257,14 @@ impl Settings {
         SettingRow::Secs("Crossfade duration", |s| &mut s.crossfade_secs),
         SettingRow::CrossfadeToggle("Crossfade applies to user-skips", |s| {
             &mut s.crossfade_user_skips
+        }),
+        SettingRow::Choice("Visualiser palette", |s, by| {
+            s.visualizer_palette = stepped(&VisPalette::ALL, s.visualizer_palette, by);
+            s.visualizer_palette.label()
+        }),
+        SettingRow::Choice("Visualiser transition", |s, by| {
+            s.visualizer_transition = stepped(&Transition::ALL, s.visualizer_transition, by);
+            s.visualizer_transition.label()
         }),
     ];
 
@@ -238,7 +324,7 @@ impl SettingRow {
             SettingRow::Secs(_, field) => {
                 (format!("{:.1}s", field(&mut settings)), settings.crossfade)
             }
-            SettingRow::Choice(_, field) => (format!("‹ {} ›", field(&mut settings).label()), true),
+            SettingRow::Choice(_, field) => (format!("‹ {} ›", field(&mut settings, 0)), true),
         }
     }
 }
@@ -383,7 +469,7 @@ pub fn template() -> String {
     out.push_str(".\n# [theme.colors] overrides single roles with \"#rrggbb\" or a colour name: ");
     out.push_str(&theme::ROLES.join(", "));
     out.push_str(".\n[theme]\nname = \"default\"\n# [theme.colors]\n# accent = \"#7aa2f7\"\n\n");
-    out.push_str("# Options also editable in the app (? then Tab). layout is one of classic, tighten, columns,\n# player-panel. crossfade_secs is 0.5-12, in half-second steps.\n[settings]\n");
+    out.push_str("# Options also editable in the app (? then Tab). layout is one of classic, tighten, columns,\n# player-panel. crossfade_secs is 0.5-12, in half-second steps. visualizer_palette is auto (each\n# mode's own), theme, cover (the track's artwork), ember, aurora, vapor, ocean, dusk, phosphor or\n# mono. visualizer_transition is wipe or cut.\n[settings]\n");
     out.push_str(&settings_section(&Settings::default()));
     out.push_str("\n# Equaliser gains in dB, one per band (60Hz 230Hz 910Hz 3kHz 8kHz 16kHz),\n");
     out.push_str("# -12 to +12. Also editable in the app (? then Tab twice).\n[eq]\n");
@@ -460,7 +546,9 @@ mod tests {
                     *field(&mut settings) = true
                 }
                 SettingRow::Secs(_, field) => *field(&mut settings) = 9.5,
-                SettingRow::Choice(_, field) => *field(&mut settings) = Layout::Columns,
+                SettingRow::Choice(_, field) => {
+                    field(&mut settings, 1);
+                }
             }
         }
         let text = format!("[settings]\n{}", settings_section(&settings));
@@ -470,6 +558,21 @@ mod tests {
         assert!(file.settings.crossfade);
         assert_eq!(file.settings.crossfade_secs, 9.5);
         assert!(file.settings.crossfade_user_skips);
+        assert_eq!(file.settings.layout, Layout::Tighten);
+        assert_eq!(file.settings.visualizer_palette, VisPalette::Theme);
+        assert_eq!(file.settings.visualizer_transition, Transition::Cut);
+    }
+
+    #[test]
+    fn unknown_visualiser_values_fall_back() {
+        let loaded = load_from("[settings]\nvisualizer_palette = \"plaid\"\nvisualizer_transition = 3\ncrossfade = true\n");
+        assert!(loaded.settings.crossfade && !loaded.load_failed);
+        assert_eq!(loaded.settings.visualizer_palette, VisPalette::Auto);
+        assert_eq!(loaded.settings.visualizer_transition, Transition::Wipe);
+        let set = load_from("[settings]\nvisualizer_palette = \"dusk\"\nvisualizer_transition = \"cut\"\n").settings;
+        assert_eq!((set.visualizer_palette, set.visualizer_transition), (VisPalette::Dusk, Transition::Cut));
+        let retired = load_from("[settings]\nvisualizer_transition = \"dissolve\"\n").settings;
+        assert_eq!(retired.visualizer_transition, Transition::Wipe);
     }
 
     /// A config written while the credit had a text style still loads; the key is ignored.
@@ -583,8 +686,8 @@ mod tests {
         // onboarded round-trips without a row on the settings page.
         let text = format!("[settings]\n{}", settings_section(&Settings { onboarded: true, ..Default::default() }));
         assert!(load_from(&text).settings.onboarded);
-        assert_eq!(Layout::ALL.map(Layout::next), [Layout::Tighten, Layout::Columns, Layout::PlayerPanel, Layout::Classic]);
-        assert!(Layout::ALL.into_iter().all(|l| l.next().prev() == l));
+        assert_eq!(Layout::ALL.map(|l| stepped(&Layout::ALL, l, 1)), [Layout::Tighten, Layout::Columns, Layout::PlayerPanel, Layout::Classic]);
+        assert!(Layout::ALL.into_iter().all(|l| stepped(&Layout::ALL, stepped(&Layout::ALL, l, 1), -1) == l));
     }
 
     #[test]

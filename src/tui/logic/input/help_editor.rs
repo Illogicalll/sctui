@@ -179,9 +179,7 @@ fn adjust(row: SettingRow, state: &mut AppState, data: &mut AppData, player: &Pl
 /// names what it is now. `None` for any other kind of row.
 fn cycle(row: SettingRow, settings: &mut Settings, steps: i8) -> Option<String> {
     let SettingRow::Choice(label, field) = row else { return None };
-    let layout = field(settings);
-    *layout = if steps < 0 { layout.prev() } else { layout.next() };
-    Some(format!("{label}: {}", layout.label()))
+    Some(format!("{label}: {}", field(settings, steps.signum())))
 }
 
 /// The equaliser page: ←→ (or h/l) picks a band, ↑↓ (or k/j) moves its fader,
@@ -248,6 +246,11 @@ fn apply_settings(state: &mut AppState, data: &mut AppData, player: &Player) {  
 
 /// Persist and decorate the message with the outcome.
 fn saved(state: &AppState, msg: String) -> String {
+    try_save(state, msg).unwrap_or_else(|msg| msg)
+}
+
+/// Persist; the message says how that went, `Err` when it did not.
+pub(super) fn try_save(state: &AppState, msg: String) -> Result<String, String> {
     match crate::config::save(
         state.config_load_failed,
         &state.keymap,
@@ -256,8 +259,8 @@ fn saved(state: &AppState, msg: String) -> String {
         &state.settings,
         &state.eq,
     ) {
-        Ok(()) => format!("{msg}  · saved"),
-        Err(e) => format!("{msg}  · NOT saved: {e}"),
+        Ok(()) => Ok(format!("{msg}  · saved")),
+        Err(e) => Err(format!("{msg}  · NOT saved: {e}")),
     }
 }
 

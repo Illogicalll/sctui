@@ -86,7 +86,13 @@ pub fn pairs(state: &AppState, data: &AppData, cols: u16) -> Vec<(String, &'stat
         let keep = if state.selected_tab == 1 { "search" } else { "keep filter" };
         vec![enter(keep), esc("cancel"), fixed("ctrl+w", "delete word")]
     } else if state.visualizer_mode {
-        vec![fixed("tab", "mode"), k(Action::ToggleVisualizer, "back"), k(Action::PlayPause, "pause"), k(Action::NextTrack, "next")]
+        vec![
+            fixed("tab", "mode"),
+            fixed("p", "palette"),
+            k(Action::ToggleVisualizer, "back"),
+            k(Action::PlayPause, "pause"),
+            k(Action::NextTrack, "next"),
+        ]
     } else if nav::in_nav(state) {
         vec![rows("move"), two(Action::PaneRight, Action::PlaySelected, "open"), k(Action::Palette, "commands"), k(Action::Help, "keys")]
     } else {
@@ -238,7 +244,7 @@ mod tests {
         assert_eq!(described(&state, &data), ["keep filter", "cancel", "delete word"]);
         state.search_typing = false;
         state.visualizer_mode = true;
-        assert_eq!(described(&state, &data), ["mode", "back", "pause", "next"]);
+        assert_eq!(described(&state, &data), ["mode", "palette", "back", "pause", "next"]);
         state.queue_visible = true;
         assert_eq!(described(&state, &data), ["scroll", "close"]);
         state.theme_picker_visible = true;

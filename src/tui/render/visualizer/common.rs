@@ -2,19 +2,11 @@ use std::f32::consts::PI;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use ratatui::{
-    layout::{Alignment, Rect},
+    layout::Alignment,
     style::Color,
     widgets::{Block, BorderType, Borders},
 };
 use rustfft::{FftPlanner, num_complex::Complex, num_traits::Zero};
-
-pub const MAX_POINTS: usize = 512;
-pub const VOLUME_FLOOR: f32 = 0.2;
-pub const MAX_GAIN: f32 = 1.2;
-pub const GAIN_SMOOTH: f32 = 0.05;
-pub const WAVE_SMOOTH: f32 = 0.12;
-
-static SMOOTH_GAIN: OnceLock<Mutex<f32>> = OnceLock::new();
 
 /// The rounded "sctui" frame every visualiser mode draws inside.
 pub fn frame_block() -> Block<'static> {
@@ -23,28 +15,6 @@ pub fn frame_block() -> Block<'static> {
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-}
-
-/// Braille canvas resolution for `inner` in dots: 2 across, 4 down per cell.
-/// Using these as the canvas bounds gives square dots, so circles are round.
-pub fn dot_bounds(inner: Rect) -> (f64, f64) {
-    (inner.width as f64 * 2.0, inner.height as f64 * 4.0)
-}
-
-pub fn split_channels(samples: &[f32]) -> (Vec<f32>, Vec<f32>) {
-    let mut left = Vec::new();
-    let mut right = Vec::new();
-    for (i, sample) in samples.iter().copied().enumerate() {
-        if i % 2 == 0 {
-            left.push(sample);
-        } else {
-            right.push(sample);
-        }
-    }
-    if right.is_empty() {
-        right = left.clone();
-    }
-    (left, right)
 }
 
 /// Mix interleaved stereo down to mono (L+R)/2.
@@ -60,66 +30,10 @@ pub fn mono(samples: &[f32]) -> Vec<f32> {
     out
 }
 
-pub fn rms(samples: &[f32]) -> f32 {
-    if samples.is_empty() {
-        return 0.0;
-    }
-    (samples.iter().map(|v| v * v).sum::<f32>() / samples.len() as f32).sqrt()
-}
-
-pub fn normalize(samples: &[f32]) -> Vec<f32> {
-    if samples.is_empty() {
-        return Vec::new();
-    }
-
-    let rms = rms(samples);
-    let target_gain = (0.9 / rms.max(VOLUME_FLOOR)).min(MAX_GAIN);
-
-    let gain_lock = SMOOTH_GAIN.get_or_init(|| Mutex::new(1.0));
-    let mut gain = gain_lock.lock().unwrap();
-    *gain = *gain + (target_gain - *gain) * GAIN_SMOOTH;
-    let applied_gain = *gain;
-
-    let mut out = Vec::with_capacity(samples.len());
-    let mut prev = 0.0_f32;
-    for sample in samples {
-        let smoothed = prev + (sample - prev) * WAVE_SMOOTH;
-        prev = smoothed;
-        out.push((smoothed * applied_gain).clamp(-1.0, 1.0));
-    }
-    out
-}
-
-pub fn downsample(samples: &[f32], max_points: usize) -> Vec<f32> {
-    if samples.len() <= max_points {
-        return samples.to_vec();
-    }
-    let step = samples.len() as f32 / max_points as f32;
-    (0..max_points)
-        .map(|i| {
-            let idx = (i as f32 * step).floor() as usize;
-            samples[idx.min(samples.len() - 1)]
-        })
-        .collect()
-}
-
 /// Visualiser gradient between the theme's accent and secondary colours.
 /// (Named for what it was before themes existed.)
 pub fn gradient_cyan_magenta(t: f32) -> Color {
     crate::theme::current().gradient(t)
-}
-
-/// Scale an RGB colour's brightness by `k` (0..1).
-pub fn dim(color: Color, k: f32) -> Color {
-    let k = k.clamp(0.0, 1.0);
-    match color {
-        Color::Rgb(r, g, b) => Color::Rgb(
-            (r as f32 * k) as u8,
-            (g as f32 * k) as u8,
-            (b as f32 * k) as u8,
-        ),
-        other => other,
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -349,13 +263,3 @@ mod tests {
     }
 }
 
-/// Seconds since the previous call for this state, clamped so a stalled frame
-/// (tabbed away, resize) never makes a simulation explode.
-pub fn tick_dt(last: &mut Option<std::time::Instant>) -> f32 {
-    let now = std::time::Instant::now();
-    let dt = last
-        .map(|l| now.duration_since(l).as_secs_f32())
-        .unwrap_or(0.0);
-    *last = Some(now);
-    dt.min(0.05)
-}

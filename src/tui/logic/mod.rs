@@ -58,6 +58,8 @@ use self::utils::{
 
 /// How long a track must have been playing before its lyrics are looked up.
 const LYRICS_DEBOUNCE: Duration = Duration::from_millis(400);
+/// The shortest time between two redraws: 60 a second.
+const FRAME: Duration = Duration::from_micros(16_667);
 /// How many playlists/albums are asked "anything playable?" at once.
 const CONTAINER_PROBES: usize = 6;
 
@@ -702,6 +704,7 @@ fn start(
                     }
                     last_artwork_file = file.map(|path| (url.clone(), path));
                     last_artwork_url = Some(url);
+                    crate::tui::render::visualizer::set_cover_art(image.as_ref());
                     match image {
                         Some(image) => {
                             let resize_proto = picker.new_resize_protocol(image.clone());
@@ -1131,6 +1134,7 @@ fn start(
         toast::expire(&mut state.toasts, Instant::now());
         nav::sync_tables(&state, &mut data);
         let now_playing = NowPlaying::from_player(&player);
+        let next_frame = Instant::now() + FRAME;
         terminal.draw(|frame| {
             render(
                 frame,
@@ -1144,7 +1148,9 @@ fn start(
         })?;
 
         let mut resized = false;
-        while event::poll(Duration::from_millis(10))? {
+        // Input is read as soon as it arrives; the screen is redrawn at most 60
+        // times a second, which the visualiser's full-screen colour needs most.
+        while event::poll(next_frame.saturating_duration_since(Instant::now()))? {
             match event::read()? {
                 Event::Key(key) => {
                     if let InputOutcome::Quit =

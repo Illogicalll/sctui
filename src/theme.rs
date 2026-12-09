@@ -1,5 +1,7 @@
 //! Colour themes. Eight roles cover the whole UI; the terminal background is
-//! never painted, so transparent terminals stay transparent.
+//! never painted, so transparent terminals stay transparent. A ninth,
+//! `background`, is unset unless the user sets it: it tells the visualiser the
+//! colour of an opaque terminal, so its glows can fade into it smoothly.
 //!
 //! Config (`~/.config/sctui/config.toml`):
 //!
@@ -34,9 +36,13 @@ pub struct Theme {
     pub warning: Color,
     /// RGB endpoints for visualiser gradients (ANSI names have no RGB).
     pub gradient: [(u8, u8, u8); 2],
+    /// The terminal's own background, when the user has said what it is (never
+    /// painted). Without it the visualiser assumes it could be see-through.
+    pub background: Option<(u8, u8, u8)>,
 }
 
-pub const ROLES: [&str; 8] = ["fg", "muted", "dim", "accent", "secondary", "selection_bg", "selection_fg", "warning"];
+pub const ROLES: [&str; 9] =
+    ["fg", "muted", "dim", "accent", "secondary", "selection_bg", "selection_fg", "warning", "background"];
 
 const fn rgb(hex: u32) -> Color {
     Color::Rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
@@ -59,6 +65,7 @@ impl Theme {
         selection_fg: Color::White,
         warning: Color::Yellow,
         gradient: [(0, 255, 255), (255, 0, 255)],
+        background: None,
     };
 
     /// Built-ins follow the default's contrast pattern: a saturated selection bar
@@ -77,6 +84,7 @@ impl Theme {
             selection_fg: rgb(0x1a1b26),
             warning: rgb(0xe0af68),
             gradient: [tup(0x7aa2f7), tup(0xbb9af7)],
+            background: None,
         },
         Theme {
             name: "catppuccin-mocha",
@@ -89,6 +97,7 @@ impl Theme {
             selection_fg: rgb(0x1e1e2e),
             warning: rgb(0xf9e2af),
             gradient: [tup(0x89dceb), tup(0xf5c2e7)],
+            background: None,
         },
         Theme {
             name: "dracula",
@@ -101,6 +110,7 @@ impl Theme {
             selection_fg: rgb(0x282a36),
             warning: rgb(0xf1fa8c),
             gradient: [tup(0x8be9fd), tup(0xff79c6)],
+            background: None,
         },
         Theme {
             name: "gruvbox-dark",
@@ -113,6 +123,7 @@ impl Theme {
             selection_fg: rgb(0x282828),
             warning: rgb(0xfabd2f),
             gradient: [tup(0x8ec07c), tup(0xfe8019)],
+            background: None,
         },
         Theme {
             name: "nord",
@@ -125,6 +136,7 @@ impl Theme {
             selection_fg: rgb(0x2e3440),
             warning: rgb(0xebcb8b),
             gradient: [tup(0x88c0d0), tup(0xb48ead)],
+            background: None,
         },
         Theme {
             name: "solarized-dark",
@@ -137,6 +149,7 @@ impl Theme {
             selection_fg: rgb(0xfdf6e3),
             warning: rgb(0xb58900),
             gradient: [tup(0x2aa198), tup(0xd33682)],
+            background: None,
         },
         Theme {
             name: "one-dark",
@@ -149,6 +162,7 @@ impl Theme {
             selection_fg: rgb(0x282c34),
             warning: rgb(0xe5c07b),
             gradient: [tup(0x56b6c2), tup(0xc678dd)],
+            background: None,
         },
         Theme {
             name: "rose-pine",
@@ -161,6 +175,7 @@ impl Theme {
             selection_fg: rgb(0x191724),
             warning: rgb(0xf6c177),
             gradient: [tup(0x9ccfd8), tup(0xebbcba)],
+            background: None,
         },
     ];
 
@@ -195,6 +210,10 @@ impl Theme {
                 "selection_bg" => self.selection_bg = color,
                 "selection_fg" => self.selection_fg = color,
                 "warning" => self.warning = color,
+                "background" => match color {
+                    Color::Rgb(r, g, b) => self.background = Some((r, g, b)),
+                    _ => warnings.push(format!("theme colour 'background' needs \"#rrggbb\", not '{value}'")),
+                },
                 other => warnings.push(format!("theme colour '{other}' is not a role ({})", ROLES.join(", "))),
             }
         }
@@ -266,5 +285,11 @@ mod tests {
         assert_eq!(warnings.len(), 2);
         assert_eq!(t.gradient(0.0), Color::Rgb(0xff, 0x9e, 0x64));
         assert_eq!(Theme::DEFAULT.gradient(1.0), Color::Rgb(255, 0, 255));
+        let mut o = Overrides::default();
+        o.0.insert("background".into(), "#112233".into());
+        assert_eq!(Theme::DEFAULT.with_overrides(&o).0.background, Some((0x11, 0x22, 0x33)));
+        o.0.insert("background".into(), "cyan".into());
+        let (t, warnings) = Theme::DEFAULT.with_overrides(&o);
+        assert_eq!((t.background, warnings.len()), (None, 1), "a background needs RGB");
     }
 }
