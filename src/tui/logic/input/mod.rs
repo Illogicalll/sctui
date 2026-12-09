@@ -1,5 +1,6 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 
+use crate::config::VisPalette;
 use crate::keymap::{Action, SEQ_TIMEOUT};
 use crate::player::Player;
 
@@ -184,14 +185,40 @@ fn route(key: KeyEvent, state: &mut AppState, data: &mut AppData) -> Routed {
         }
         return done;
     }
-    if state.visualizer_mode && key.code == KeyCode::Tab {
-        state.visualizer_view = state.visualizer_view.next();
-        return done;
+    if state.visualizer_mode {
+        match key.code {
+            KeyCode::Tab => {
+                state.visualizer_view = state.visualizer_view.next();
+                return done;
+            }
+            KeyCode::BackTab => {
+                state.visualizer_view = state.visualizer_view.prev();
+                return done;
+            }
+            // The playlist key, which means nothing over the visualiser, cycles its palettes.
+            KeyCode::Char('p') if key.modifiers.is_empty() => {
+                helpers::clear_pending(state);
+                cycle_palette(state);
+                return done;
+            }
+            _ => {}
+        }
     }
     match helpers::lookup(state, &key) {
         Some(action) if state.visualizer_mode && needs_lists(action) => done,
         Some(action) => Routed::Action(action),
         None => done,
+    }
+}
+
+/// `p` over the visualiser: the next palette, saved like a change on the settings page.
+fn cycle_palette(state: &mut AppState) {
+    let palette = crate::config::stepped(&VisPalette::ALL, state.settings.visualizer_palette, 1);
+    state.settings.visualizer_palette = palette;
+    let msg = format!("Visualiser palette: {}", palette.label());
+    match help_editor::try_save(state, msg) {
+        Ok(msg) => state.toast(msg),
+        Err(msg) => state.toast_err(msg),
     }
 }
 

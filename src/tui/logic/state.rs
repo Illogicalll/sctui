@@ -63,43 +63,49 @@ impl PanelPage {
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub enum VisualizerMode {
     #[default]
-    Oscilloscope,
-    SpectrumBars,
-    MirrorSpectrum,
-    RadialSpectrum,
-    FilledCurve,
-    LedMatrix,
-    Ridgeline,
-    SpectrumRings,
-    Seismograph,
-    StackedScope,
-    ParticleFountain,
-    InterferenceField,
+    Kaleidoscope,
+    Nebula,
+    Wormhole,
+    Plasma,
+    Reaction,
+    Echo,
+    Prism,
+    Supernova,
+    Ink,
+    Silk,
+    RainyCity,
+    Galaxy,
+    FlowField,
     NowPlaying,
     Lyrics,
 }
 
 impl VisualizerMode {
-    pub const ALL: [Self; 14] = [
-        Self::Oscilloscope,
-        Self::SpectrumBars,
-        Self::MirrorSpectrum,
-        Self::RadialSpectrum,
-        Self::FilledCurve,
-        Self::LedMatrix,
-        Self::Ridgeline,
-        Self::SpectrumRings,
-        Self::Seismograph,
-        Self::StackedScope,
-        Self::ParticleFountain,
-        Self::InterferenceField,
+    /// Tab order.
+    pub const ALL: [Self; 15] = [
+        Self::Kaleidoscope,
+        Self::Nebula,
+        Self::Wormhole,
+        Self::Plasma,
+        Self::Reaction,
+        Self::Echo,
+        Self::Prism,
+        Self::Supernova,
+        Self::Ink,
+        Self::Silk,
+        Self::RainyCity,
+        Self::Galaxy,
+        Self::FlowField,
         Self::NowPlaying,
         Self::Lyrics,
     ];
 
     pub fn next(self) -> Self {
-        let i = Self::ALL.iter().position(|m| *m == self).unwrap_or(0);
-        Self::ALL[(i + 1) % Self::ALL.len()]
+        crate::config::stepped(&Self::ALL, self, 1)
+    }
+
+    pub fn prev(self) -> Self {
+        crate::config::stepped(&Self::ALL, self, -1)
     }
 }
 

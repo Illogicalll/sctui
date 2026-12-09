@@ -3,7 +3,7 @@ mod overlays;
 #[cfg(test)]
 pub(crate) mod testkit;
 mod utils;
-mod visualizer;
+pub mod visualizer;
 mod widgets;
 
 use std::collections::VecDeque;
@@ -89,6 +89,11 @@ pub fn render(
             state.progress,
             cover,
             &state.lyrics,
+            visualizer::Opts {
+                playing: np.playing,
+                palette: state.settings.visualizer_palette,
+                transition: state.settings.visualizer_transition,
+            },
         );
         visualizer::render_credit(frame, area);
     } else {

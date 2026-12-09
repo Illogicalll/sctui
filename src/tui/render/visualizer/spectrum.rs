@@ -5,19 +5,12 @@ use ratatui::{
     widgets::Clear,
 };
 
-use super::common::{frame_block, gradient_cyan_magenta, spectrum_bands};
+use super::common::{gradient_cyan_magenta, spectrum_bands};
 
 const SPECTRUM_BAR_WIDTH: usize = 2;
 const SPECTRUM_BAR_GAP: usize = 1;
 const SPECTRUM_TRIM_RIGHT_BARS: usize = 4;
 const SPECTRUM_MAX_HEIGHT_FRACTION: f32 = 0.85;
-
-pub fn render_spectrum_bars(frame: &mut Frame, area: Rect, samples: &[f32]) {
-    let block = frame_block();
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
-    draw_bars(frame, inner, samples);
-}
 
 /// The bars themselves filling `inner`, without the visualiser's frame: the Player
 /// panel's Spectrum page.

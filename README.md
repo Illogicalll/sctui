@@ -108,13 +108,15 @@ sctui checks GitHub for a newer release every time it starts and asks before ins
 
 ### 👁️ Audio Visualiser
 
-<p align="center">Choose from one of 14 modes, from oscilloscopes to spectrums and more...</p>
+<p align="center">13 atmospheric modes driven by the music: feedback light shows, a wormhole, ink in water, a rainy city, a spiral galaxy and more, plus now playing and lyrics. <code>Tab</code> moves between them with a wipe, <code>p</code> changes the palette, one of which takes its colours from the cover art.</p>
 
-<p align="center"><img src="./media/readme/vis-bars.gif" alt="Spectrum bars visualiser" width="720" /></p>
+<p align="center"><img src="./media/readme/vis-kaleidoscope.gif" alt="Kaleidoscope visualiser" width="720" /></p>
 
-<p align="center"><img src="./media/readme/vis-wave.gif" alt="Filled curve visualiser" width="720" /></p>
+<p align="center"><img src="./media/readme/vis-wormhole.gif" alt="Wormhole visualiser" width="720" /></p>
 
-<p align="center"><img src="./media/readme/vis-dots.gif" alt="LED matrix visualiser" width="720" /></p>
+<p align="center"><img src="./media/readme/vis-plasma.gif" alt="Plasma Bloom visualiser" width="720" /></p>
+
+<p align="center"><img src="./media/readme/vis-galaxy.gif" alt="Spiral Galaxy visualiser" width="720" /></p>
 
 <p align="center">+ 11 more...</p>
 
@@ -192,7 +194,7 @@ One pane has focus (accent border). Movement and every action on a selection (pl
 | | `b` / `B` | Open the selection (track, playlist, album or person) / the playing track on soundcloud.com | `open_in_browser`, `open_in_browser_playing` |
 | Playlist | `c` / `x` | New playlist / delete your playlist (asks first) | `new_playlist`, `delete_playlist` |
 | Panels | `q` / `H` | Queue / history | `toggle_queue`, `toggle_history` |
-| | `v` | Visualiser (`Tab` cycles its modes) | `toggle_visualizer` |
+| | `v` | Visualiser (`Tab` / `Shift+Tab` cycle its modes, `p` its palettes) | `toggle_visualizer` |
 | | `t` | Theme picker | `themes` |
 | | `o` | Next page of the player panel (`player-panel` layout) | `panel_page` |
 | App | `R` | Refresh your library and feed from SoundCloud (after changing them on the website) | `refresh` |
@@ -220,9 +222,11 @@ Configuration lives in `~/.config/sctui/config.toml` / `C:\Users\<you>\.config\s
 
 Press `t` to pick a colour theme with a live preview: `default`, `tokyonight`, `catppuccin-mocha`, `dracula`, `gruvbox-dark`, `nord`, `solarized-dark`, `one-dark`, `rose-pine`.
 
+sctui never paints the terminal background, so see-through terminals stay see-through, the visualiser included: it never draws black, and its glows fade out in a fine dither. On an opaque terminal you can tell it your background colour under `[theme.colors]`, e.g. `background = "#1e1e2e"`, and the glows fade smoothly into it instead.
+
 ### Settings
 
-`?` then `Tab` opens the Settings page (layout, hint line, hiding unplayable tracks or the feed tab, crossfade); `Tab` again is the equaliser. Both are also in the command palette.
+`?` then `Tab` opens the Settings page (layout, hint line, hiding unplayable tracks or the feed tab, crossfade, the visualiser's palette and transition); `Tab` again is the equaliser. Both are also in the command palette.
 
 <p align="center"><img src="./media/readme/settings.png" alt="Settings page" width="720" /></p>
 
@@ -232,6 +236,8 @@ In the file they are under `[settings]`:
 [settings]
 layout = "tighten"      # classic, tighten, columns, player-panel
 hint_line = true
+visualizer_palette = "auto"         # auto (each mode's own), theme, cover, ember, aurora, vapor, ocean, dusk, phosphor, mono
+visualizer_transition = "wipe"      # wipe, cut
 ```
 
 An unknown layout name falls back to `classic` with a warning at startup.
