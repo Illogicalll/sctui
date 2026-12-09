@@ -8,8 +8,10 @@
 // returned to the client as-is.
 
 const TOKEN_URL = "https://secure.soundcloud.com/oauth/token";
-// Must match the redirect URI the client used in its /authorize request (src/auth/oauth.rs).
-const REDIRECT_URI = "http://127.0.0.1:8080/callback";
+// The client tries ports 8080-8089 for its loopback callback (src/auth/oauth.rs) and sends the
+// redirect URI it used; it must match the one in its /authorize request. Only this shape is allowed.
+const DEFAULT_REDIRECT_URI = "http://127.0.0.1:8080/callback";
+const REDIRECT_URI_RE = /^http:\/\/127\.0\.0\.1:808\d\/callback$/;
 
 // Only these two grants are ever forwarded, and only these client-supplied fields are copied.
 // Everything else in the incoming body is dropped, so a caller cannot pick another grant type.
@@ -27,7 +29,11 @@ export function forwardBody(pathname, form, env) {
     client_id: env.SOUNDCLOUD_CLIENT_ID,
     client_secret: env.SOUNDCLOUD_CLIENT_SECRET,
   });
-  if (route.grant_type === "authorization_code") body.set("redirect_uri", REDIRECT_URI);
+  if (route.grant_type === "authorization_code") {
+    const uri = form.get("redirect_uri") || DEFAULT_REDIRECT_URI;
+    if (!REDIRECT_URI_RE.test(uri)) throw new Error("bad redirect_uri");
+    body.set("redirect_uri", uri);
+  }
   for (const field of route.fields) {
     const value = form.get(field);
     if (!value) throw new Error(`missing ${field}`);

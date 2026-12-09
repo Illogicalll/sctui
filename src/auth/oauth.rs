@@ -11,8 +11,27 @@ use super::token::Token;
 /// Public OAuth client identifier. It names the app, not any account, and is useless without the
 /// client secret, which only the auth relay holds. It is visible in every user's browser URL bar.
 const CLIENT_ID: &str = "XTV3fHQiqa6P4CVB5JH9Y452wVTGFyvu";
-/// Must match `REDIRECT_URI` in `worker/src/index.js`.
-const REDIRECT_URI: &str = "http://127.0.0.1:8080/callback";
+/// First port tried for the callback server; on conflict we try the next ones.
+/// The range must match `PORT_RANGE` in `worker/src/index.js`, and every
+/// `http://127.0.0.1:<port>/callback` in it must be registered in the SoundCloud app.
+const FIRST_PORT: u16 = 8080;
+const PORT_COUNT: u16 = 10;
+
+fn bind_callback_server() -> Result<(Server, u16)> {
+    let mut last_err = None;
+    for port in FIRST_PORT..FIRST_PORT + PORT_COUNT {
+        match Server::http(("127.0.0.1", port)) {
+            Ok(server) => return Ok((server, port)),
+            Err(e) => last_err = Some(e),
+        }
+    }
+    Err(anyhow!(
+        "Failed to start server, ports {}-{} are all busy: {}",
+        FIRST_PORT,
+        FIRST_PORT + PORT_COUNT - 1,
+        last_err.map(|e| e.to_string()).unwrap_or_default()
+    ))
+}
 
 fn random_alnum(n: usize) -> String {
     rand::thread_rng()
@@ -31,21 +50,17 @@ pub fn authenticate() -> Result<Token> {
     let code_verifier = random_alnum(64);
     let code_challenge = generate_code_challenge(&code_verifier);
     let state = random_alnum(56);
+    // Bind before opening the browser so the redirect URI carries the port we actually got.
+    let (server, port) = bind_callback_server()?;
+    let redirect_uri = format!("http://127.0.0.1:{port}/callback");
     let auth_url = format!(
-        "https://secure.soundcloud.com/authorize?client_id={CLIENT_ID}&redirect_uri={REDIRECT_URI}&response_type=code&code_challenge={code_challenge}&code_challenge_method=S256&state={state}"
+        "https://secure.soundcloud.com/authorize?client_id={CLIENT_ID}&redirect_uri={redirect_uri}&response_type=code&code_challenge={code_challenge}&code_challenge_method=S256&state={state}"
     );
     webbrowser::open(&auth_url)?;
 
-    let server = Server::http("127.0.0.1:8080").map_err(|e| {
-        anyhow!(
-            "Failed to start server, check port 8080 is open and/or free: {}",
-            e
-        )
-    })?;
-
     let mut received_code = None;
     for request in server.incoming_requests() {
-        let url_str = format!("http://127.0.0.1:8080{}", request.url());
+        let url_str = format!("http://127.0.0.1:{port}{}", request.url());
         let parsed = Url::parse(&url_str)?;
         if parsed.path() == "/callback" {
             let query_pairs = parsed.query_pairs();
@@ -81,6 +96,9 @@ pub fn authenticate() -> Result<Token> {
     }
 
     let code = received_code.ok_or_else(|| anyhow!("No authorization code received"))?;
-    // The relay adds client_id, client_secret, grant_type and redirect_uri.
-    relay_post("/token", &[("code", &code), ("code_verifier", &code_verifier)])
+    // The relay adds client_id, client_secret and grant_type.
+    relay_post(
+        "/token",
+        &[("code", &code), ("code_verifier", &code_verifier), ("redirect_uri", &redirect_uri)],
+    )
 }
