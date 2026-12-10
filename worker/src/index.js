@@ -9,7 +9,7 @@
 
 const TOKEN_URL = "https://secure.soundcloud.com/oauth/token";
 // Must match the redirect URI the client used in its /authorize request (src/auth/oauth.rs).
-const REDIRECT_URI = "http://127.0.0.1:8080/callback";
+const REDIRECT_URI = "http://127.0.0.1:28513/callback";
 
 // Only these two grants are ever forwarded, and only these client-supplied fields are copied.
 // Everything else in the incoming body is dropped, so a caller cannot pick another grant type.
