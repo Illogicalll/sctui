@@ -12,7 +12,7 @@ test("/token copies code + verifier, adds secret and fixed redirect, drops every
     grant_type: "authorization_code",
     client_id: "id",
     client_secret: "sec",
-    redirect_uri: "http://127.0.0.1:8080/callback",
+    redirect_uri: "http://127.0.0.1:28513/callback",
     code: "c",
     code_verifier: "v",
   });

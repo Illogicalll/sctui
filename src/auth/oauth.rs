@@ -11,8 +11,12 @@ use super::token::Token;
 /// Public OAuth client identifier. It names the app, not any account, and is useless without the
 /// client secret, which only the auth relay holds. It is visible in every user's browser URL bar.
 const CLIENT_ID: &str = "XTV3fHQiqa6P4CVB5JH9Y452wVTGFyvu";
-/// Must match `REDIRECT_URI` in `worker/src/index.js`.
-const REDIRECT_URI: &str = "http://127.0.0.1:8080/callback";
+/// Must match `REDIRECT_URI` in `worker/src/index.js` and the one registered for the SoundCloud
+/// app, which takes exactly one. The port is deliberately obscure: 8080 was often taken by
+/// something else. It sits below every OS's ephemeral range and clear of browsers' blocked ports.
+const REDIRECT_URI: &str = "http://127.0.0.1:28513/callback";
+/// Where the callback server listens: the host and port of `REDIRECT_URI`.
+const CALLBACK_ADDR: &str = "127.0.0.1:28513";
 
 fn random_alnum(n: usize) -> String {
     rand::thread_rng()
@@ -34,18 +38,14 @@ pub fn authenticate() -> Result<Token> {
     let auth_url = format!(
         "https://secure.soundcloud.com/authorize?client_id={CLIENT_ID}&redirect_uri={REDIRECT_URI}&response_type=code&code_challenge={code_challenge}&code_challenge_method=S256&state={state}"
     );
+    // Listen before opening the browser: an app already authorised can be redirected at once.
+    let server = Server::http(CALLBACK_ADDR)
+        .map_err(|e| anyhow!("Failed to start the login callback server, is {CALLBACK_ADDR} in use? {e}"))?;
     webbrowser::open(&auth_url)?;
-
-    let server = Server::http("127.0.0.1:8080").map_err(|e| {
-        anyhow!(
-            "Failed to start server, check port 8080 is open and/or free: {}",
-            e
-        )
-    })?;
 
     let mut received_code = None;
     for request in server.incoming_requests() {
-        let url_str = format!("http://127.0.0.1:8080{}", request.url());
+        let url_str = format!("http://{CALLBACK_ADDR}{}", request.url());
         let parsed = Url::parse(&url_str)?;
         if parsed.path() == "/callback" {
             let query_pairs = parsed.query_pairs();
@@ -83,4 +83,16 @@ pub fn authenticate() -> Result<Token> {
     let code = received_code.ok_or_else(|| anyhow!("No authorization code received"))?;
     // The relay adds client_id, client_secret, grant_type and redirect_uri.
     relay_post("/token", &[("code", &code), ("code_verifier", &code_verifier)])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_relay_and_the_callback_server_use_the_redirect_uri() {
+        assert_eq!(REDIRECT_URI, format!("http://{CALLBACK_ADDR}/callback"));
+        let relay = include_str!("../../worker/src/index.js");
+        assert!(relay.contains(&format!("const REDIRECT_URI = \"{REDIRECT_URI}\";")), "worker/src/index.js has another redirect URI");
+    }
 }
