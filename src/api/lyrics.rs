@@ -365,7 +365,7 @@ const CERTAIN: f32 = 8.5;
 fn client() -> Option<&'static reqwest::Client> {
     static CLIENT: std::sync::OnceLock<Option<reqwest::Client>> = std::sync::OnceLock::new();
     CLIENT
-        .get_or_init(|| reqwest::Client::builder().user_agent(USER_AGENT).timeout(std::time::Duration::from_secs(8)).build().ok())
+        .get_or_init(|| crate::http::builder().user_agent(USER_AGENT).timeout(std::time::Duration::from_secs(8)).build().ok())
         .as_ref()
 }
 

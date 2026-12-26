@@ -79,10 +79,11 @@ pub enum Action {
     Palette,
     PanelPage,
     Refresh,
+    SignInAgain,
 }
 
 impl Action {
-    pub const ALL: [Action; 49] = [
+    pub const ALL: [Action; 50] = [
         Action::Quit,
         Action::Help,
         Action::NextTab,
@@ -132,6 +133,7 @@ impl Action {
         Action::Palette,
         Action::PanelPage,
         Action::Refresh,
+        Action::SignInAgain,
     ];
 
     /// Name used in the config file.
@@ -186,6 +188,7 @@ impl Action {
             Action::Palette => "palette",
             Action::PanelPage => "panel_page",
             Action::Refresh => "refresh",
+            Action::SignInAgain => "sign_in_again",
         }
     }
 
@@ -241,6 +244,7 @@ impl Action {
             Action::Palette => "Command palette",
             Action::PanelPage => "Next page of the player panel (Player panel layout)",
             Action::Refresh => "Refresh your library and feed from SoundCloud",
+            Action::SignInAgain => "Sign in to SoundCloud again (opens the browser)",
         }
     }
 
@@ -308,6 +312,7 @@ pub const DEFAULTS: &[(Action, &[&str])] = &[
     (Action::Palette, &[":", "ctrl+p"]),
     (Action::PanelPage, &["o"]),
     (Action::Refresh, &["R"]),
+    (Action::SignInAgain, &[]),
 ];
 
 /// A normalised key press: letters are lowercase with Shift as a modifier,
@@ -819,7 +824,8 @@ mod tests {
         let mut km = Keymap::default();
         assert!(km.rebuild().is_empty(), "default bindings must not clash");
         for action in Action::ALL {
-            assert!(!km.seqs(action).is_empty(), "{} has no default key", action.name());
+            // Signing in again is rare: it is run from the palette.
+            assert!(action == Action::SignInAgain || !km.seqs(action).is_empty(), "{} has no default key", action.name());
         }
         let plain = |c: char| km.action(&key(KeyCode::Char(c), KeyModifiers::NONE));
         let shifted = |c: char| km.action(&key(KeyCode::Char(c), KeyModifiers::SHIFT));

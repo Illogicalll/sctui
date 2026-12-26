@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use reqwest::blocking::Client;
+
 
 use crate::api::rate_limit::SendGated;
 
@@ -18,7 +18,7 @@ impl API {
             return Ok(Vec::new());
         };
 
-        let client = Client::new();
+        let client = crate::http::blocking_client();
         let resp: serde_json::Value = client
             .get(&url)
             .bearer_auth(&access_token)

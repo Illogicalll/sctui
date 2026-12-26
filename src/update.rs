@@ -53,7 +53,7 @@ pub fn maybe_self_update() {
 }
 
 fn client() -> reqwest::blocking::Client {
-    reqwest::blocking::Client::builder()
+    crate::http::blocking_builder()
         .user_agent(concat!("sctui/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(4))
         .build()

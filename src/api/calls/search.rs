@@ -21,7 +21,7 @@ pub async fn fetch_search_tracks(
 ) -> anyhow::Result<Vec<Track>> {
     let access_token = access_token(&token);
 
-    let resp: serde_json::Value = reqwest::Client::new()
+    let resp: serde_json::Value = crate::http::client()
         .get("https://api.soundcloud.com/tracks")
         .query(&[
             ("q", query.as_str()),
@@ -44,7 +44,7 @@ pub async fn fetch_search_albums(
 ) -> anyhow::Result<Vec<Album>> {
     let access_token = access_token(&token);
 
-    let resp: serde_json::Value = reqwest::Client::new()
+    let resp: serde_json::Value = crate::http::client()
         .get("https://api.soundcloud.com/playlists")
         .query(&[
             ("q", query.as_str()),
@@ -95,7 +95,7 @@ pub async fn fetch_search_playlists(
 ) -> anyhow::Result<Vec<Playlist>> {
     let access_token = access_token(&token);
 
-    let resp: serde_json::Value = reqwest::Client::new()
+    let resp: serde_json::Value = crate::http::client()
         .get("https://api.soundcloud.com/playlists")
         .query(&[
             ("q", query.as_str()),
@@ -143,7 +143,7 @@ pub async fn fetch_search_people(
 ) -> anyhow::Result<Vec<Artist>> {
     let access_token = access_token(&token);
 
-    let resp: serde_json::Value = reqwest::Client::new()
+    let resp: serde_json::Value = crate::http::client()
         .get("https://api.soundcloud.com/users")
         .query(&[
             ("q", query.as_str()),

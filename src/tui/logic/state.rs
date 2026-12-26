@@ -493,6 +493,8 @@ pub struct AppState {
     pub page_rows: usize,
     /// The page the Player panel layout's panel is on. Only `Action::PanelPage` moves it.
     pub panel_page: PanelPage,
+    /// A new login was asked for; the event loop passes it to the login thread.
+    pub sign_in_requested: bool,
     pub query: String,
     pub selected_searchfilter: usize,
     pub search_needs_fetch: bool,

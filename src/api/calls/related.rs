@@ -14,7 +14,7 @@ pub async fn fetch_related_tracks(
 ) -> anyhow::Result<Vec<Track>> {
     let access_token = access_token(&token);
 
-    let resp: serde_json::Value = reqwest::Client::new()
+    let resp: serde_json::Value = crate::http::client()
         .get(format!("https://api.soundcloud.com/tracks/{track_urn}/related"))
         .query(&[
             ("access", "playable"),
@@ -39,7 +39,7 @@ pub async fn fetch_related_users(
 ) -> anyhow::Result<Vec<Artist>> {
     let access_token = access_token(&token);
 
-    let resp: serde_json::Value = reqwest::Client::new()
+    let resp: serde_json::Value = crate::http::client()
         .get(format!("https://api.soundcloud.com/users/{user_urn}/related"))
         .query(&[("limit", "20"), ("linked_partitioning", "true")])
         .bearer_auth(access_token)

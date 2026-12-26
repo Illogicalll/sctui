@@ -31,7 +31,7 @@ async fn fetch_all_track_urns(
     url.push_str(if url.contains('?') { "&" } else { "?" });
     url.push_str("linked_partitioning=true&limit=200&access=playable,preview,blocked");
 
-    let client = reqwest::Client::new();
+    let client = crate::http::client();
     let mut urns = Vec::new();
     loop {
         let resp: serde_json::Value = client
@@ -67,7 +67,7 @@ async fn put_tracks(
     let body = json!({
         "playlist": { "tracks": urns.iter().map(|u| json!({ "urn": u })).collect::<Vec<_>>() }
     });
-    reqwest::Client::new()
+    crate::http::client()
         .put(playlist_url(playlist_id))
         .bearer_auth(access_token(token))
         .json(&body)
@@ -110,7 +110,7 @@ pub async fn create_playlist(
     let body = json!({
         "playlist": { "title": title, "sharing": sharing, "tracks": tracks }
     });
-    let resp: serde_json::Value = reqwest::Client::new()
+    let resp: serde_json::Value = crate::http::client()
         .post("https://api.soundcloud.com/playlists")
         .bearer_auth(access_token(&token))
         .json(&body)
@@ -123,7 +123,7 @@ pub async fn create_playlist(
 }
 
 pub async fn delete_playlist(token: Arc<Mutex<Token>>, playlist_id: u64) -> anyhow::Result<()> {
-    reqwest::Client::new()
+    crate::http::client()
         .delete(playlist_url(playlist_id))
         .bearer_auth(access_token(&token))
         .send_gated()

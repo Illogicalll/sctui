@@ -14,7 +14,7 @@ pub(crate) async fn engage(
     let access_token = access_token(&token);
     let url = format!("https://api.soundcloud.com/{}", path);
 
-    reqwest::Client::new()
+    crate::http::client()
         .request(method, url)
         .bearer_auth(access_token)
         .send_gated()

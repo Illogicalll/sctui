@@ -139,7 +139,7 @@ pub(crate) async fn fetch_tracks(
     max_pages: usize,
 ) -> anyhow::Result<Vec<Track>> {
     let access_token = access_token(token);
-    let client = reqwest::Client::new();
+    let client = crate::http::client();
     let items = collect_pages(url, max_pages, |url| {
         let request = client.get(url).bearer_auth(&access_token);
         async move { Ok(request.send_gated().await?.json().await?) }

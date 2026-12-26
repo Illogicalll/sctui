@@ -1,5 +1,3 @@
-use reqwest::blocking::Client;
-
 use crate::api::rate_limit::SendGated;
 
 use super::super::utils::{access_token, parse_track};
@@ -15,7 +13,7 @@ impl API {
             return Ok(Vec::new());
         };
 
-        let resp: serde_json::Value = Client::new()
+        let resp: serde_json::Value = crate::http::blocking_client()
             .get(&url)
             .bearer_auth(&access_token)
             .send_gated()?

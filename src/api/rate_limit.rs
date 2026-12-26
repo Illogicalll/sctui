@@ -184,6 +184,8 @@ mod tests {
     /// Over real HTTP: the 429 is the last request made.
     #[test]
     fn a_429_stops_the_requests_that_follow_it_from_being_sent() {
+        // Built first: the server below gives up after 300 ms without a request.
+        let client = reqwest::blocking::Client::builder().no_proxy().build().unwrap();
         let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
         let url = format!("http://{}/tracks/1/streams", server.server_addr());
         let served = std::thread::spawn(move || {
@@ -196,7 +198,6 @@ mod tests {
             requests
         });
 
-        let client = reqwest::blocking::Client::builder().no_proxy().build().unwrap();
         let first = client.get(&url).send_gated().unwrap_err();
         assert!(first.downcast_ref::<RateLimited>().is_some(), "{first:#}");
         for _ in 0..5 {

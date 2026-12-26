@@ -129,7 +129,7 @@ enum Msg {
     ContainerProbed(String, Option<bool>),
 }
 
-pub fn run(api: &mut Arc<Mutex<API>>, player: Player, config: crate::config::Loaded, setup: bool) -> anyhow::Result<()> {
+pub fn run(api: &mut Arc<Mutex<API>>, player: Player, reauth_tx: Sender<crate::auth::LoginReason>, config: crate::config::Loaded, setup: bool) -> anyhow::Result<()> {
     color_eyre::install().map_err(|e| anyhow::anyhow!(e))?;
     // Cover art is cached for this session only: clear what crashed runs left behind,
     // and drop this run's directory however `run` is left.
@@ -145,7 +145,7 @@ pub fn run(api: &mut Arc<Mutex<API>>, player: Player, config: crate::config::Loa
             PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
         );
     }
-    let result = start(terminal, api, player, config, setup);
+    let result = start(terminal, api, player, reauth_tx, config, setup);
     if enhanced_keys {
         let _ = execute!(std::io::stdout(), PopKeyboardEnhancementFlags);
     }
@@ -316,6 +316,7 @@ fn start(
     mut terminal: DefaultTerminal,
     api: &mut Arc<Mutex<API>>,
     player: Player,
+    reauth_tx: Sender<crate::auth::LoginReason>,
     config: crate::config::Loaded,
     setup: bool,
 ) -> anyhow::Result<()> {
@@ -626,6 +627,18 @@ fn start(
         if let Some(warning) = crate::auth::take_save_warning() {
             state.toast_err(warning);
         }
+        if std::mem::take(&mut state.sign_in_requested) {
+            let _ = reauth_tx.send(crate::auth::LoginReason::Manual);
+        }
+        // A new login may be another account: fetch everything shown again, like `R`.
+        if crate::auth::take_signed_in() {
+            state.refresh_requested = true;
+        }
+        match crate::auth::take_login_notice() {
+            Some(Ok(msg)) => state.toast(msg),
+            Some(Err(msg)) => state.toast_err(msg),
+            None => {}
+        }
         // New rows, or the setting changed (from the settings page or the palette).
         if fetched || hiding_unplayable != state.settings.hide_unplayable {
             hiding_unplayable = state.settings.hide_unplayable;
@@ -728,7 +741,7 @@ fn start(
             artwork_pending = Some(current_artwork_url.clone());
             let tx = tx_main.clone();
             std::thread::spawn(move || {
-                let bytes = reqwest::blocking::get(current_artwork_url.as_str())
+                let bytes = crate::http::blocking_client().get(current_artwork_url.as_str()).send()
                     .and_then(|r| r.bytes())
                     .ok();
                 let image = bytes.as_ref().and_then(|b| image::load_from_memory(b).ok());

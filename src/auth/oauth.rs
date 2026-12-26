@@ -1,4 +1,5 @@
 use anyhow::{Result, anyhow};
+use std::time::{Duration, Instant};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::{Rng, distributions::Alphanumeric};
 use sha2::{Digest, Sha256};
@@ -17,6 +18,8 @@ const CLIENT_ID: &str = "XTV3fHQiqa6P4CVB5JH9Y452wVTGFyvu";
 const REDIRECT_URI: &str = "http://127.0.0.1:28513/callback";
 /// Where the callback server listens: the host and port of `REDIRECT_URI`.
 const CALLBACK_ADDR: &str = "127.0.0.1:28513";
+/// How long the browser has to come back before the port is given up.
+const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
 
 fn random_alnum(n: usize) -> String {
     rand::thread_rng()
@@ -43,8 +46,17 @@ pub fn authenticate() -> Result<Token> {
         .map_err(|e| anyhow!("Failed to start the login callback server, is {CALLBACK_ADDR} in use? {e}"))?;
     webbrowser::open(&auth_url)?;
 
-    let mut received_code = None;
-    for request in server.incoming_requests() {
+    let code = wait_for_code(&server, &state, LOGIN_TIMEOUT)?;
+    // The relay adds client_id, client_secret, grant_type and redirect_uri.
+    relay_post("/token", &[("code", &code), ("code_verifier", &code_verifier)])
+}
+
+fn wait_for_code(server: &Server, state: &str, timeout: Duration) -> Result<String> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        let Some(request) = server.recv_timeout(deadline.saturating_duration_since(Instant::now()))? else {
+            return Err(anyhow!("Timed out waiting for the browser login"));
+        };
         let url_str = format!("http://{CALLBACK_ADDR}{}", request.url());
         let parsed = Url::parse(&url_str)?;
         if parsed.path() == "/callback" {
@@ -64,11 +76,10 @@ pub fn authenticate() -> Result<Token> {
                     request.respond(response)?;
                     return Err(anyhow!("CSRF state mismatch"));
                 }
-                received_code = Some(code);
                 let response =
                     Response::from_string("Authentication successful! You can close this window.");
                 request.respond(response)?;
-                break;
+                return Ok(code);
             } else {
                 let response = Response::from_string("Missing code or state").with_status_code(400);
                 request.respond(response)?;
@@ -79,15 +90,18 @@ pub fn authenticate() -> Result<Token> {
             request.respond(response)?;
         }
     }
-
-    let code = received_code.ok_or_else(|| anyhow!("No authorization code received"))?;
-    // The relay adds client_id, client_secret, grant_type and redirect_uri.
-    relay_post("/token", &[("code", &code), ("code_verifier", &code_verifier)])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_login_nobody_finishes_times_out() {
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let waited = wait_for_code(&server, "state", Duration::from_millis(20));
+        assert!(waited.is_err_and(|e| e.to_string().contains("Timed out")));
+    }
 
     #[test]
     fn the_relay_and_the_callback_server_use_the_redirect_uri() {

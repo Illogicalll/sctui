@@ -1,5 +1,3 @@
-use reqwest::blocking::Client;
-
 use crate::api::rate_limit::{SendGated, SendGatedAsync};
 
 use crate::auth::Token;
@@ -28,7 +26,7 @@ impl API {
     pub fn get_playlists(&mut self) -> anyhow::Result<Vec<Playlist>> {
         let access_token = access_token(&self.token);
         self.next_playlists(|url| {
-            Ok(Client::new().get(url).bearer_auth(&access_token).send_gated()?.json()?)
+            Ok(crate::http::blocking_client().get(url).bearer_auth(&access_token).send_gated()?.json()?)
         })
     }
 
@@ -93,7 +91,7 @@ pub async fn has_playable_tracks(token: Arc<Mutex<Token>>, tracks_uri: String) -
     let access_token = access_token(&token);
     let base = if tracks_uri.starts_with("http") { tracks_uri } else { format!("https://api.soundcloud.com{tracks_uri}") };
     let sep = if base.contains('?') { '&' } else { '?' };
-    let resp: serde_json::Value = reqwest::Client::new()
+    let resp: serde_json::Value = crate::http::client()
         .get(format!("{base}{sep}access=playable&limit=1&linked_partitioning=true"))
         .bearer_auth(access_token)
         .send_gated()

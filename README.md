@@ -198,6 +198,7 @@ One pane has focus (accent border). Movement and every action on a selection (pl
 | | `t` | Theme picker | `themes` |
 | | `o` | Next page of the player panel (`player-panel` layout) | `panel_page` |
 | App | `R` | Refresh your library and feed from SoundCloud (after changing them on the website) | `refresh` |
+| | palette only | Sign in to SoundCloud again, for example after a revoked login or to switch account. Your library is fetched again afterwards | `sign_in_again` |
 | | `Q` | Quit (asks first) | `quit` |
 | | `Esc` | Close a popup / stop typing / clear the filter. Never quits | |
 

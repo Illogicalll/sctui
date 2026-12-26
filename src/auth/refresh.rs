@@ -105,7 +105,7 @@ fn with_backoff(refresh_token: &str, refresh: impl FnOnce() -> Result<Token>) ->
     result
 }
 
-pub fn start_auto_refresh(token: Arc<Mutex<Token>>, reauth_tx: std::sync::mpsc::Sender<()>) {
+pub fn start_auto_refresh(token: Arc<Mutex<Token>>, reauth_tx: std::sync::mpsc::Sender<super::LoginReason>) {
     std::thread::spawn(move || {
         loop {
             let should_refresh = {
@@ -131,7 +131,7 @@ pub fn start_auto_refresh(token: Arc<Mutex<Token>>, reauth_tx: std::sync::mpsc::
                         // connection (or the hold-off after either kind of failure) is
                         // simply tried again on the next pass.
                         if Failure::of(&e) == Failure::Rejected {
-                            let _ = reauth_tx.send(());
+                            let _ = reauth_tx.send(super::LoginReason::Rejected);
                         }
                         std::thread::sleep(std::time::Duration::from_secs(60));
                         continue;

@@ -268,7 +268,7 @@ impl PlaybackEngine {
         shared: Shared,
         results: Sender<PlayerCommand>,
     ) -> anyhow::Result<Self> {
-        let client = reqwest::blocking::Client::builder()
+        let client = crate::http::blocking_builder()
             .user_agent("sctui")
             .timeout(Duration::from_secs(15))
             .build()
